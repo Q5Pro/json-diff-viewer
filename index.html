@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JSON Diff Viewer</title>
+<style>
+  :root {
+    --bg: #0a0e14;
+    --panel: #11151c;
+    --border: #1f252f;
+    --text: #dde2ea;
+    --text-dim: #6b7280;
+    --accent: #60a5fa;
+    --added: #34d399;
+    --added-bg: #34d39915;
+    --removed: #f87171;
+    --removed-bg: #f8717115;
+    --changed: #fbbf24;
+    --changed-bg: #fbbf2415;
+    --mono: 'SF Mono', 'JetBrains Mono', Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    padding: 28px 20px 60px;
+  }
+
+  .wrap { max-width: 1000px; margin: 0 auto; }
+
+  header { margin-bottom: 20px; }
+  header .eyebrow { color: var(--accent); font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 6px; }
+  header h1 { font-size: 22px; margin: 0 0 4px; font-weight: 600; }
+  header p { color: var(--text-dim); font-size: 13.5px; margin: 0; }
+
+  .input-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    margin: 20px 0;
+  }
+
+  .input-col label {
+    display: block;
+    font-size: 11.5px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin-bottom: 6px;
+  }
+
+  textarea {
+    width: 100%;
+    min-height: 200px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 12.5px;
+    resize: vertical;
+  }
+
+  textarea:focus { outline: none; border-color: var(--accent); }
+
+  .error-text { color: var(--removed); font-size: 12px; margin-top: 6px; min-height: 16px; }
+
+  .controls { display: flex; gap: 8px; margin-bottom: 20px; }
+
+  button {
+    background: var(--accent);
+    color: #061224;
+    border: none;
+    border-radius: 7px;
+    padding: 9px 18px;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  button.secondary {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--text);
+  }
+
+  .legend {
+    display: flex;
+    gap: 16px;
+    font-size: 12px;
+    color: var(--text-dim);
+    margin-bottom: 14px;
+  }
+  .legend span { display: flex; align-items: center; gap: 5px; }
+  .legend .dot { width: 8px; height: 8px; border-radius: 2px; }
+
+  .diff-output {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px 18px;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.7;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .diff-line { display: block; padding: 1px 6px; border-radius: 3px; }
+  .diff-line.added { background: var(--added-bg); color: var(--added); }
+  .diff-line.removed { background: var(--removed-bg); color: var(--removed); }
+  .diff-line.changed { background: var(--changed-bg); color: var(--changed); }
+  .diff-line.unchanged { color: var(--text-dim); }
+
+  .empty-state { color: var(--text-dim); font-size: 13px; text-align: center; padding: 30px 0; }
+
+  .summary-bar {
+    display: flex;
+    gap: 18px;
+    font-size: 12.5px;
+    margin-bottom: 14px;
+  }
+  .summary-bar .added-count { color: var(--added); }
+  .summary-bar .removed-count { color: var(--removed); }
+  .summary-bar .changed-count { color: var(--changed); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">JSON Diff Viewer</div>
+    <h1>İki JSON objesini karşılaştır</h1>
+    <p>Sol ve sağ kutucuklara JSON yapıştırın, eklenen/silinen/değişen alanları anında görün.</p>
+  </header>
+
+  <div class="input-row">
+    <div class="input-col">
+      <label>Eski JSON (A)</label>
+      <textarea id="json-a" spellcheck="false">{
+  "name": "Ayşe Yılmaz",
+  "age": 28,
+  "city": "İstanbul",
+  "tags": ["admin", "active"],
+  "address": {
+    "street": "Atatürk Cad.",
+    "zip": "34000"
+  }
+}</textarea>
+      <div class="error-text" id="error-a"></div>
+    </div>
+    <div class="input-col">
+      <label>Yeni JSON (B)</label>
+      <textarea id="json-b" spellcheck="false">{
+  "name": "Ayşe Yılmaz",
+  "age": 29,
+  "city": "Ankara",
+  "tags": ["admin", "active", "verified"],
+  "address": {
+    "street": "Atatürk Cad.",
+    "zip": "06000"
+  },
+  "email": "ayse@example.com"
+}</textarea>
+      <div class="error-text" id="error-b"></div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button id="compare-btn">Karşılaştır</button>
+    <button class="secondary" id="swap-btn">A ⇄ B</button>
+    <button class="secondary" id="clear-btn">Temizle</button>
+  </div>
+
+  <div class="legend">
+    <span><span class="dot" style="background:var(--added)"></span> Eklendi</span>
+    <span><span class="dot" style="background:var(--removed)"></span> Silindi</span>
+    <span><span class="dot" style="background:var(--changed)"></span> Değişti</span>
+  </div>
+
+  <div class="summary-bar" id="summary-bar"></div>
+
+  <div class="diff-output" id="diff-output">
+    <div class="empty-state">Karşılaştırma sonucu burada görünecek.</div>
+  </div>
+</div>
+
+<script>
+const jsonAInput = document.getElementById('json-a');
+const jsonBInput = document.getElementById('json-b');
+const errorA = document.getElementById('error-a');
+const errorB = document.getElementById('error-b');
+const diffOutput = document.getElementById('diff-output');
+const summaryBar = document.getElementById('summary-bar');
+
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+function formatValue(value) {
+  if (typeof value === 'string') return `"${value}"`;
+  if (value === null) return 'null';
+  if (Array.isArray(value)) return JSON.stringify(value);
+  if (typeof value === 'object') return JSON.stringify(value);
+  return String(value);
+}
+
+/**
+ * İki değeri (objeler dahil, iç içe) karşılaştırarak fark listesi üretir.
+ * Her fark { path, type, oldValue, newValue } şeklinde döner.
+ * type: 'added' | 'removed' | 'changed'
+ */
+function diffValues(a, b, path = '') {
+  const diffs = [];
+
+  const aIsObject = a !== null && typeof a === 'object' && !Array.isArray(a);
+  const bIsObject = b !== null && typeof b === 'object' && !Array.isArray(b);
+
+  if (aIsObject && bIsObject) {
+    const allKeys = new Set([...Object.keys(a), ...Object.keys(b)]);
+    for (const key of allKeys) {
+      const childPath = path ? `${path}.${key}` : key;
+      if (!(key in a)) {
+        diffs.push({ path: childPath, type: 'added', newValue: b[key] });
+      } else if (!(key in b)) {
+        diffs.push({ path: childPath, type: 'removed', oldValue: a[key] });
+      } else {
+        diffs.push(...diffValues(a[key], b[key], childPath));
+      }
+    }
+    return diffs;
+  }
+
+  // Diziler: basitlik için tam değer karşılaştırması yapılır (eleman
+  // bazlı akıllı diff yerine), çünkü dizilerde eleman sırası ve kimliği
+  // belirsiz olabilir — bu, çoğu pratik JSON karşılaştırma senaryosu
+  // için yeterlidir.
+  const aStr = JSON.stringify(a);
+  const bStr = JSON.stringify(b);
+
+  if (aStr !== bStr) {
+    diffs.push({ path: path || '(root)', type: 'changed', oldValue: a, newValue: b });
+  }
+
+  return diffs;
+}
+
+function renderDiff(diffs) {
+  if (diffs.length === 0) {
+    diffOutput.innerHTML = '<div class="empty-state">✓ İki JSON tamamen aynı.</div>';
+    summaryBar.innerHTML = '';
+    return;
+  }
+
+  const added = diffs.filter(d => d.type === 'added').length;
+  const removed = diffs.filter(d => d.type === 'removed').length;
+  const changed = diffs.filter(d => d.type === 'changed').length;
+
+  summaryBar.innerHTML = `
+    <span class="added-count">+${added} eklendi</span>
+    <span class="removed-count">-${removed} silindi</span>
+    <span class="changed-count">~${changed} değişti</span>
+  `;
+
+  const lines = diffs.map(d => {
+    if (d.type === 'added') {
+      return `<span class="diff-line added">+ ${escapeHtml(d.path)}: ${escapeHtml(formatValue(d.newValue))}</span>`;
+    }
+    if (d.type === 'removed') {
+      return `<span class="diff-line removed">- ${escapeHtml(d.path)}: ${escapeHtml(formatValue(d.oldValue))}</span>`;
+    }
+    return `<span class="diff-line changed">~ ${escapeHtml(d.path)}: ${escapeHtml(formatValue(d.oldValue))} → ${escapeHtml(formatValue(d.newValue))}</span>`;
+  });
+
+  diffOutput.innerHTML = lines.join('\n');
+}
+
+function compare() {
+  errorA.textContent = '';
+  errorB.textContent = '';
+
+  let parsedA, parsedB;
+
+  try {
+    parsedA = JSON.parse(jsonAInput.value);
+  } catch (e) {
+    errorA.textContent = `Geçersiz JSON: ${e.message}`;
+    return;
+  }
+
+  try {
+    parsedB = JSON.parse(jsonBInput.value);
+  } catch (e) {
+    errorB.textContent = `Geçersiz JSON: ${e.message}`;
+    return;
+  }
+
+  const diffs = diffValues(parsedA, parsedB);
+  renderDiff(diffs);
+}
+
+document.getElementById('compare-btn').addEventListener('click', compare);
+
+document.getElementById('swap-btn').addEventListener('click', () => {
+  const temp = jsonAInput.value;
+  jsonAInput.value = jsonBInput.value;
+  jsonBInput.value = temp;
+  compare();
+});
+
+document.getElementById('clear-btn').addEventListener('click', () => {
+  jsonAInput.value = '';
+  jsonBInput.value = '';
+  errorA.textContent = '';
+  errorB.textContent = '';
+  diffOutput.innerHTML = '<div class="empty-state">Karşılaştırma sonucu burada görünecek.</div>';
+  summaryBar.innerHTML = '';
+});
+
+compare();
+</script>
+</body>
+</html>
